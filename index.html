@@ -2,15 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Cat Chaos — knock everything off</title>
 <style>
   html,body{
     margin:0;height:100%;overflow:hidden;background:#FFD45E;
     display:flex;align-items:center;justify-content:center;
     font-family:ui-rounded,'Arial Rounded MT Bold','Hiragino Maru Gothic ProN','Comic Sans MS',sans-serif;
+    touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;
   }
-  canvas{width:min(100vw,calc(100vh*4/3));display:block;}
+  canvas{width:min(100vw,calc(100vh*4/3));display:block;touch-action:none;}
   #hint{
     position:fixed;top:4.5%;left:50%;transform:translateX(-50%);
     font-weight:900;font-size:clamp(22px,4.4vw,42px);letter-spacing:1px;
@@ -70,7 +71,7 @@
     <h1 id="mTitle">CAT CHAOS</h1>
     <p id="mText">you are the cat. everything on the table must go.<br>
       kick it ALL off before <b>30 seconds</b> run out!<br>
-      <small>move with arrow keys or WASD</small></p>
+      <small>move with arrow keys, WASD — or drag your finger</small></p>
     <button id="mBtn">Knock off</button>
   </div>
 </div>
@@ -426,10 +427,20 @@ function step(dt) {
   if (keys.arrowright || keys.d) ax += 1;
   if (keys.arrowup || keys.w) ay -= 1;
   if (keys.arrowdown || keys.s) ay += 1;
+  let aMag = 1;
+  if (!ax && !ay && touch.active) {
+    const tdx = touch.x - cat.x, tdy = touch.y - cat.y;
+    const td = Math.hypot(tdx, tdy);
+    if (td > 12) {
+      ax = tdx / td;
+      ay = tdy / td;
+      aMag = Math.min(1, td / 70);
+    }
+  }
   if ((ax || ay) && playing) {
     const n = Math.hypot(ax, ay);
-    cat.vx += ax / n * 0.6 * dt;
-    cat.vy += ay / n * 0.6 * dt;
+    cat.vx += ax / n * 0.6 * aMag * dt;
+    cat.vy += ay / n * 0.6 * aMag * dt;
     cat.idle = 0;
   } else {
     const f = Math.pow(0.85, dt);
@@ -915,12 +926,33 @@ addEventListener('keydown', e => {
     timerEl.style.display = 'none';
     hint.classList.remove('show');
     mTitle.textContent = 'CAT CHAOS';
-    mText.innerHTML = 'you are the cat. everything on the table must go.<br>kick it ALL off before <b>30 seconds</b> run out!<br><small>move with arrow keys or WASD</small>';
+    mText.innerHTML = 'you are the cat. everything on the table must go.<br>kick it ALL off before <b>30 seconds</b> run out!<br><small>move with arrow keys, WASD — or drag your finger</small>';
     mBtn.textContent = 'Knock off';
     overlay.classList.add('show');
   }
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+
+const touch = { active: false, x: 0, y: 0 };
+function touchPos(e) {
+  const r = cv.getBoundingClientRect();
+  touch.x = clamp((e.clientX - r.left) / r.width * W, AREA.l, AREA.r);
+  touch.y = clamp((e.clientY - r.top) / r.height * H, AREA.t, AREA.b);
+}
+cv.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  cv.setPointerCapture(e.pointerId);
+  touch.active = true;
+  touchPos(e);
+  if (gameState === 'play') {
+    audio();
+    if (!started) { started = true; hint.classList.remove('show'); }
+  }
+});
+cv.addEventListener('pointermove', e => { if (touch.active) touchPos(e); });
+cv.addEventListener('pointerup', () => { touch.active = false; });
+cv.addEventListener('pointercancel', () => { touch.active = false; });
+
 mBtn.addEventListener('click', () => {
   audio();
   mBtn.blur();
